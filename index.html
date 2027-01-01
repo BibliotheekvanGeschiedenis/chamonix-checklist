@@ -26,7 +26,7 @@ p{margin:0 0 14px}
 .ch{display:flex;flex-wrap:wrap;gap:8px}.ch button{flex:1 1 auto}
 .ch button[aria-pressed=true]{background:#000;color:#fff}
 select,input{width:100%;min-height:56px;border:3px solid #000;background:#fff;padding:6px 12px;font-size:21px}
-.st{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px}.st input{text-align:center;font-weight:700;font-size:27px}.st button{font-size:30px;line-height:1}
+.ev{display:grid;grid-template-columns:minmax(0,3fr) auto minmax(0,2fr);gap:8px;align-items:end}.ev select{font-size:27px;font-weight:700;min-height:64px}.ev b{font-size:34px}
 .k{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;width:100%;text-align:left;padding:14px;margin-bottom:10px;min-height:76px;font-size:21px;line-height:1.25}
 .k u{width:44px;height:44px;border:4px solid #000;background:#fff;display:block}
 .k small{display:block;font-weight:400;font-size:17px;margin-top:4px}
@@ -48,6 +48,13 @@ footer button{min-height:62px;font-size:21px}
 #next{background:#000;color:#fff}#next:disabled{background:#fff;color:#444;border-style:dashed;border-color:#555;font-size:18px}
 .li{width:100%;text-align:left;margin-bottom:8px}.li:disabled{color:#555;border-color:#777;border-style:dashed}
 .log{border:3px solid #000;padding:12px;margin-bottom:12px}
+.cas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:3px solid #000;margin-bottom:12px}
+.cas h2{grid-column:1/-1;background:#ffe100;margin:0;padding:8px 12px;border-bottom:3px solid #000}
+.cas div{padding:10px 12px;font-size:17px;line-height:1.3}.cas div+div{border-left:3px solid #000}.cas button{min-height:44px;font-size:16px;margin-top:8px}
+.cas.sel{border-width:6px}.cas b{display:block}
+.act{text-align:center;border:5px solid #000;padding:14px 10px;margin-bottom:12px;font-weight:700;font-size:24px;line-height:1.2}.act strong{display:block;font-size:46px;line-height:1.05}
+.act.on{background:#ffe100}.act.end{background:#c00000;color:#fff}
+.main{width:100%;background:#000;color:#fff;min-height:68px;font-size:22px;margin-bottom:12px}
 [hidden]{display:none!important}
 </style></head><body>
 <header><div class="in"><div class="top"><span id="ph"></span><button id="menu" type="button">Overzicht</button></div><h1 id="ti" tabindex="-1"></h1><div class="bar" id="bar" aria-hidden="true"></div></div></header>
@@ -60,13 +67,31 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const nl=(x,d=1)=>x.toLocaleString('nl-NL',{maximumFractionDigits:d});
 const Z=['0','I','II','III','IV','V','VI','VII','VIII','IX','X'];
 const LENS={n210:{n:'Nikon 210 mm',f:210,fast:[.0025,'1/400']},s150:{n:'Schneider 150 mm',f:150,fast:[1/512,'1/500']}};
-// Schwarzschild-exponenten: Ilford, Tc = Tm^P boven 1 seconde
-const FILM={fp4:['Ilford FP4 Plus',125,1.26],hp5:['Ilford HP5 Plus',400,1.31],d100:['Ilford Delta 100',100,1.26],ortho:['Ilford Ortho Plus',80,1.25],other:['Andere zwart-witfilm',100,1.3]};
+// Film: naam, ISO, lange belichting: tabel van Foma [gemeten seconden, factor] of exponent van Ilford
+const FILM={foma100:['Fomapan 100',100,[[.5,1],[1,2],[10,8],[100,16]]],foma200:['Fomapan 200',200,[[.5,1],[1,3],[10,9],[100,18]]],hp5:['Ilford HP5 Plus',400,1.31],other:['Andere zwart-witfilm',100]};
+// Ontwikkelaar: naam, verdunning, delen totaal (1 = onverdund), gepubliceerde minuten bij 20 °C (bij een bereik het midden)
+const DEV={rodinal:['Rodinal','1+50',51,{foma100:8.5,foma200:9.5,hp5:11}],id11:['Ilford ID-11','onverdund',1,{foma100:6.5,foma200:5.5,hp5:7.5}],id11b:['Ilford ID-11','1+1',2,{hp5:13}],ddx:['Ilford Ilfotec DD-X','1+4',5,{hp5:9}],ilfosol:['Ilford Ilfosol 3','1+9',10,{hp5:6.5}],ilfosolb:['Ilford Ilfosol 3','1+14',15,{hp5:11}],hc:['Ilford Ilfotec HC','1+31',32,{hp5:6.5}]};
+const FIX={adofix:'Adox Adofix Plus',rapid:'Ilford Rapid Fixer',hypam:'Ilford Hypam'};
+const devN=()=>DEV[d.dev][0]+' '+DEV[d.dev][1];
+const base=k=>DEV[d.dev][3][k]??num(d.own[k+d.dev]??'');
+const filmN=k=>FILM[k]?FILM[k][0]:'';
+function recip(t){
+  const R=FILM[s.film]?.[2];if(!Array.isArray(R))return t>1?t**(R||num(s.p)||1):t;
+  if(t<=R[0][0])return t;let i=1;while(i<R.length-1&&t>R[i][0])i++;
+  const[a,x]=R[i-1],[b,y]=R[i];return t*Math.exp(Math.log(x)+Math.log(y/x)*Math.log(t/a)/Math.log(b/a));
+}
+// Schattingen: invloed van N en van temperatuur op de ontwikkeltijd
+const DF=[.6,.75,1,1.35,1.7];
+const devF=n=>{const x=Math.max(0,Math.min(4,n+2)),i=Math.min(3,Math.floor(x));return DF[i]+(DF[i+1]-DF[i])*(x-i)};
+const ideal=(p,t=20,adj=0)=>(base(p.film)||9)*60*devF(p.dev)*Math.exp(-.089*(t-20))*(1+adj/100);
+const mmss=x=>{x=Math.max(0,Math.round(x));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+const CAS=[1,2,3,4],SLOTS=CAS.flatMap(c=>[c+'A',c+'B']);
 const FS=['5.6','8','11','16','22','32','45','64'], FN=FS.map(x=>x.replace('.',','));
 const SP=[[1,'1 s'],[.5,'1/2'],[.25,'1/4'],[.125,'1/8'],[1/16,'1/15'],[1/32,'1/30'],[1/64,'1/60'],[1/128,'1/125'],[1/256,'1/250']];
-const fresh=()=>({step:0,ticks:{},lens:'',film:'',iso:'',p:1.3,holder:'',av:4,ext:'',far:false,sh:'',hi:'',zs:3,zh:7,filt:0,name:'',saved:false});
-let offline=false;
-let s=fresh(), log=[], menu=false, t0=0, tick=0, ac=null, arm=false;
+const fresh=()=>({v:2,step:0,ticks:{},lens:'',film:'',iso:'',p:1.3,slot:'',av:4,ext:'',far:false,sh:'',hi:'',zs:3,zh:7,filt:0,name:'',saved:false});
+const freshD=()=>({step:0,ticks:{},pair:[],temp:'20',vol:'475',fix:'5',adj:'0',dev:'rodinal',fixer:'adofix',agi:'film',own:{},done:{},t0:0,dur:0});
+let s=fresh(), d=freshD(), shots=[], log=[], page='', t0=0, tick=0, ac=null, arm=false, offline=false;
+const at=x=>shots.find(p=>p.slot===x), inCas=c=>shots.filter(p=>+p.slot[0]===c);
 const num=v=>{const x=parseFloat(String(v).replace(',','.'));return v===''||!isFinite(x)?null:x};
 const third=x=>{const n=Math.round(x*3),h=Math.floor(n/3);return (h||'')+(['','⅓','⅔'][n%3])||'0'};
 const dur=x=>x>=60?Math.floor(x/60)+' min '+Math.round(x%60)+' s':nl(x,x<10?1:0)+' s';
@@ -76,9 +101,8 @@ function calc(){
   if(!L||a===null)return null;
   const e=s.far?L.f:num(s.ext)||L.f, bel=Math.max(0,2*Math.log2(e/L.f));
   const base=2**(5+s.av-(a+5-s.zs)), tm=base*2**(bel+s.filt), r={bel,base,tm,rem:0,warn:''};
-  if(b!==null){r.range=b-a;r.fall=s.zs+b-a;r.dev=Math.round((s.zh-r.fall)*2)/2}
-  const P=s.film==='other'?(num(s.p)||1):FILM[s.film]?.[2]||1;
-  r.tc=tm>1?tm**P:tm;
+  if(b!==null){r.range=b-a;r.fall=s.zs+b-a;r.raw=s.zh-r.fall;r.dev=Math.max(-2,Math.min(2,Math.round(r.raw*2)/2))}
+  r.tc=recip(tm);
   if(r.tc>=1.2){r.long=true;r.sec=r.tc<10?Math.round(r.tc*2)/2:Math.round(r.tc);r.lab=dur(r.sec);if(r.sec>240)r.warn='De belichting is langer dan 4 minuten. Overweeg een groter diafragma.'}
   else{
     const l=[...SP,L.fast];let i=l.length-1;while(i>0&&l[i][0]<r.tc*.9999)i--;
@@ -91,25 +115,31 @@ function calc(){
   r.f='f/'+FN[s.av];r.fx=r.rem>.1?third(r.rem)+' stop verder dicht':'';
   return r;
 }
-const devT=d=>d===undefined?'':d===0?'N':'N'+(d>0?'+':'−')+nl(Math.abs(d));
-const devX=d=>d===0?'Normaal ontwikkelen':d<0?'Korter ontwikkelen: het contrast is hoog':'Langer ontwikkelen: het contrast is laag';
+const devT=n=>n===undefined?'':n===0?'N':'N'+(n>0?'+':'−')+nl(Math.abs(n));
+const devW=n=>n===0?'Normaal':(Math.abs(n)<1?'Iets ':Math.abs(n)>1?'Veel ':'')+(n<0?'korter':'langer');
+const cap=x=>x[0].toUpperCase()+x.slice(1), devL=n=>cap(devW(n))+(n?` (${devT(n)})`:'');
+const devX=n=>n===0?'Het contrast past goed op de film. Normaal ontwikkelen':n<0?'Het contrast is groot. Korter ontwikkelen houdt de lichte delen in toom':'Het contrast is klein. Langer ontwikkelen maakt de lichte delen lichter';
+const baseT=()=>(base(s.film)||9)*60;
 
-const chips=(id,l,o)=>`<div class="f"><b>${l}</b><div class="ch">${o.map(([v,t])=>`<button type="button" id="${id}-${v}" data-set="${id}" data-v="${v}" aria-pressed="${String(s[id])===String(v)}">${t}</button>`).join('')}</div></div>`;
-const step=(id,l,d,start,mode='decimal')=>`<div class="f"><label for="${id}">${l}</label><div class="st"><button type="button" data-inc="${id}" data-d="${-d}" data-s="${start}" aria-label="Lager">−</button><input id="${id}" data-in="${id}" inputmode="${mode}" autocomplete="off" value="${esc(String(s[id]).replace('.',','))}"><button type="button" data-inc="${id}" data-d="${d}" data-s="${start}" aria-label="Hoger">+</button></div></div>`;
+const chips=(id,l,o)=>`<div class="f"><b>${l}</b><div class="ch">${o.map(([v,t])=>`<button type="button" id="${id}-${v}" data-set="${id}" data-v="${v}" aria-pressed="${String(q()[id])===String(v)}">${t}</button>`).join('')}</div></div>`;
+const range=(a,b,d)=>Array.from({length:Math.round((b-a)/d)+1},(_,i)=>+(a+i*d).toFixed(2));
+const sel=(id,l,o,lab=x=>nl(x,2))=>`<div class="f"><label for="${id}">${l}</label><select id="${id}" data-in="${id}"><option value="">Kies</option>${o.map(v=>Array.isArray(v)?v:[v,lab(v)]).map(([v,t])=>`<option value="${v}"${String(q()[id])===String(v)?' selected':''}>${t}</option>`).join('')}</select></div>`;
+const ISOS=[25,32,40,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,3200];
+// EV in twee menu's: hele stops en tienden
+const ev=(id,l,lo)=>{const x=num(s[id]),t=x===null?null:Math.round(x*10);return`<div class="f"><b>${l}</b><div class="ev"><select id="${id}w" data-ev="${id}" aria-label="Hele EV"><option value="">EV</option>${range(lo,20,1).map(v=>`<option${t!==null&&Math.floor(t/10)===v?' selected':''}>${v}</option>`).join('')}</select><b>,</b><select id="${id}t" data-ev="${id}" aria-label="Tienden">${range(0,9,1).map(v=>`<option${t!==null&&t%10===v?' selected':''}>${v}</option>`).join('')}</select></div></div>`};
 const strip=()=>{const c=calc();if(!c)return'';const h=c.fall===undefined?null:Math.max(0,Math.min(10,Math.round(c.fall)));
   const m=[];for(let i=0;i<11;i++)m.push(`<span>${i===s.zs?'▲':i===h?'▲':''}</span>`);
   return `<div class="zn" role="img" aria-label="Zoneschaal">${Z.map((z,i)=>{const g=Math.round(i*25.5);return`<div style="background:rgb(${g},${g},${g});color:${i<5?'#fff':'#000'}">${z}</div>`}).join('')}</div><div class="zm" aria-hidden="true">${m.join('')}</div><p><b>Schaduw op zone ${Z[s.zs]}.</b>${h===null?'':` Hoge lichten vallen op zone ${c.fall>10?'X of hoger':c.fall<0?'0':nl(c.fall)}.`}</p>`};
 const evOk=v=>{const x=num(v);return x!==null&&x>=-6&&x<=24};
 
-const S=[
+const SF=[
 {p:'Voorbereiding',t:'Wat gebruik je?',
  v:()=>chips('lens','Lens op de camera',Object.entries(LENS).map(([k,l])=>[k,l.n]))+
   `<div class="f"><label for="film">Film</label><select id="film" data-in="film"><option value="">Kies je film</option>${Object.entries(FILM).map(([k,f])=>`<option value="${k}"${s.film===k?' selected':''}>${f[0]}</option>`).join('')}</select></div>`+
-  (s.film?step('iso','ISO waarmee je belicht',1,100,'numeric'):'')+
-  (s.film==='other'?step('p','Schwarzschild-exponent (zie datablad)',.01,1.3):'')+
-  `<div class="f"><label for="holder">Filmcassette en kant</label><input id="holder" data-in="holder" autocomplete="off" maxlength="30" placeholder="Bijvoorbeeld 3A" value="${esc(s.holder)}"></div>`,
- need:()=>!s.lens?'Kies een lens':!s.film?'Kies een film':!(num(s.iso)>0)?'Vul de ISO in':s.film==='other'&&!(num(s.p)>=1&&num(s.p)<=2)?'Exponent: 1 tot 2':'',
- k:()=>['Statief staat stevig en is vastgedraaid','Camera staat waterpas','Cassette is geladen en de onbelichte kant is bekend']},
+  (s.film?sel('iso','ISO waarmee je belicht',ISOS,String):'')+
+  (s.film==='other'?sel('p','Schwarzschild-exponent (zie datablad)',range(1,1.6,.01)):''),
+ need:()=>shots.length>=8?'Alle 8 kanten zijn vol: ontwikkel eerst':!s.lens?'Kies een lens':!s.film?'Kies een film':!(num(s.iso)>0)?'Kies de ISO':s.film==='other'&&!(num(s.p)>=1&&num(s.p)<=2)?'Exponent: 1 tot 2':'',
+ k:()=>['Statief staat stevig en is vastgedraaid','Camera staat waterpas','Geladen cassettes liggen klaar']},
 {p:'Beeld',t:'Open de lens',v:()=>'',
  k:()=>['Lensdop is eraf',['Sluiter open','Zet de hendel voor scherpstellen open'],['Diafragma helemaal open','Zet op f/5,6'],'Beeld is zichtbaar op het matglas']},
 {p:'Beeld',t:'Compositie',v:()=>'',
@@ -121,31 +151,34 @@ const S=[
 {p:'Scherpte',t:'Kies het diafragma',v:()=>chips('av','Werkdiafragma',FN.map((f,i)=>[i,'f/'+f])),
  k:()=>[['Lens dichtgedraaid tot f/'+FN[s.av],'Kijk op het matglas'],'Met de loep: voorgrond en verte zijn scherp genoeg',['Hoeken worden niet donker','Kijk vanuit de hoeken van het matglas naar de lens']]},
 {p:'Belichting',t:'Balglengte',
- v:()=>`<p>Meet van het lensbord tot het matglas.</p>`+(s.far?'':step('ext','Balglengte in mm',1,LENS[s.lens]?.f||150,'numeric'))+`<div class="f"><button type="button" id="far" class="li" data-far aria-pressed="${s.far}">${s.far?'Toch de balg meten':'Onderwerp verder dan 5 meter: geen correctie'}</button></div>`,
+ v:()=>`<p>Meet van het lensbord tot het matglas.</p>`+(s.far?'':sel('ext','Balglengte in mm',range((LENS[s.lens]?.f||150)-10,450,5)))+`<div class="f"><button type="button" id="far" class="li" data-far aria-pressed="${s.far}">${s.far?'Toch de balg meten':'Onderwerp verder dan 5 meter: geen correctie'}</button></div>`,
  o:()=>{const L=LENS[s.lens],e=num(s.ext);if(s.far)return'<p><b>Geen balgcorrectie nodig.</b></p>';if(!L||!e)return'';const b=Math.max(0,2*Math.log2(e/L.f));return`<p><b>Correctie: ${b<1/6?'geen':'+'+third(b)+' stop'}.</b> De app rekent dit mee.</p>`},
- need:()=>{const e=num(s.ext);return s.far||e>=80&&e<=450?'':e===null?'Vul de balglengte in':'Balglengte: 80 tot 450 mm'},
- k:()=>[s.far?'Onderwerp staat verder dan 5 meter':'Balglengte gemeten en ingevuld']},
+ need:()=>{const e=num(s.ext);return s.far||e>=80&&e<=450?'':e===null?'Kies de balglengte':'Balglengte: 80 tot 450 mm'},
+ k:()=>[s.far?'Onderwerp staat verder dan 5 meter':'Balglengte gemeten en gekozen']},
 {p:'Belichting',t:'Lichtmeter instellen',v:()=>'<p>Sekonic L-558</p>',
  k:()=>[['Draaiknop bij het oculair op spot','Draai tot je een klik voelt'],['ISO staat op '+(s.iso||'…'),'Houd ISO 1 ingedrukt en draai aan het wiel'],['Meter staat op EV','Houd MODE ingedrukt en draai aan het wiel. Geen EV te zien? Zet EV aan in de custom settings'],['Geheugen is leeg','Druk op M.CLEAR']]},
 {p:'Zonemeting',t:'Meet de schaduw',
- v:()=>`<p>Richt op het donkerste deel waarin je nog structuur wilt zien.</p>`+step('sh','EV van de schaduw',.1,10)+chips('zs','Plaats de schaduw op',[[3,'Zone III'],[4,'Zone IV']]),
+ v:()=>`<p>Richt op het donkerste deel waarin je nog structuur wilt zien.</p>`+ev('sh','EV van de schaduw',0)+chips('zs','Plaats de schaduw op',[[3,'Zone III'],[4,'Zone IV']]),
  o:strip,
- need:()=>evOk(s.sh)?'':'Vul de EV van de schaduw in',
- k:()=>['Alleen het schaduwdeel zit in de meetcirkel','EV afgelezen en ingevuld']},
+ need:()=>evOk(s.sh)?'':'Kies de EV van de schaduw',
+ k:()=>['Alleen het schaduwdeel zit in de meetcirkel','EV afgelezen en gekozen']},
 {p:'Zonemeting',t:'Meet de hoge lichten',
- v:()=>`<p>Richt op het lichtste deel waarin je nog structuur wilt zien.</p>`+step('hi','EV van de hoge lichten',.1,num(s.sh)===null?14:num(s.sh)+4)+chips('zh','Hier wil je ze hebben',[[7,'Zone VII: volle structuur'],[8,'Zone VIII: bijna wit']]),
- o:()=>{const c=calc();return strip()+(c&&c.dev!==undefined?`<div class="big"><dl><div><dt>Contrast</dt><dd>${nl(c.range)} stops</dd></div><div><dt>Ontwikkeling</dt><dd>${devT(c.dev)}</dd></div></dl></div><p><b>${devX(c.dev)}.</b></p>`+(Math.abs(c.dev)>2?'<div class="w">Dit verschil is groter dan 2 zones. Controleer beide metingen, of wacht op ander licht.</div>':''):'')},
- need:()=>!evOk(s.hi)?'Vul de EV van de hoge lichten in':num(s.hi)<num(s.sh)?'Hoge lichten zijn donkerder dan de schaduw':'',
- k:()=>['Alleen het lichte deel zit in de meetcirkel','EV afgelezen en ingevuld']},
+ v:()=>`<p>Richt op het lichtste deel waarin je nog structuur wilt zien.</p>`+ev('hi','EV van de hoge lichten',Math.floor(num(s.sh)||0))+chips('zh','Hier wil je ze hebben',[[7,'Zone VII: volle structuur'],[8,'Zone VIII: bijna wit']]),
+ o:()=>{const c=calc();if(!c||c.dev===undefined)return strip();const b=baseT();return strip()+`<div class="big"><dl><div><dt>Contrast</dt><dd>${nl(c.range)} stops</dd></div><div><dt>Ontwikkelen</dt><dd>${devW(c.dev)}<small>${devT(c.dev)}</small></dd></div></dl></div><p><b>${devX(c.dev)}.</b> ${c.dev?`Ongeveer ${mmss(b*devF(c.dev))} in plaats van ${mmss(b)} minuten.`:`Ongeveer ${mmss(b)} minuten.`} De app onthoudt dit.</p>`+(Math.abs(c.raw)>2.25?`<div class="w">Dit verschil (${nl(c.range)} stops) kan de film niet goed opvangen. Controleer beide metingen, of wacht op ander licht. De app rekent met ${devT(c.dev)}.</div>`:'')},
+ need:()=>!evOk(s.hi)?'Kies de EV van de hoge lichten':num(s.hi)<num(s.sh)?'Hoge lichten zijn donkerder dan de schaduw':'',
+ k:()=>['Alleen het lichte deel zit in de meetcirkel','EV afgelezen en gekozen']},
 {p:'Belichting',t:'Filter',
- v:()=>`<p>Meet zonder filter. Vul hier in hoeveel licht je filter wegneemt.</p>`+chips('filt','Snelle keuze',[[0,'Geen'],[1,'Geel +1'],[2,'Oranje +2'],[3,'Rood +3']])+`<div class="f"><b>Of stel zelf in</b><div class="st"><button type="button" data-ft="-1" id="fm" aria-label="Minder">−</button><input id="fv" readonly value="${s.filt?'+'+third(s.filt):'0'} stop" aria-label="Filtercorrectie"><button type="button" data-ft="1" id="fp" aria-label="Meer">+</button></div></div><p>Kijk op je filter voor de juiste waarde.</p>`,
+ v:()=>`<p>Meet zonder filter. Kies hoeveel licht je filter wegneemt.</p>`+chips('filt','Snelle keuze',[[0,'Geen'],[1,'Geel +1'],[2,'Oranje +2'],[3,'Rood +3']])+sel('filt','Of kies precies',range(0,30,1).map(n=>[n/3,n?'+'+third(n/3)+' stop':'Geen filter']))+`<p>Kijk op je filter voor de juiste waarde.</p>`,
  k:()=>s.filt?['Filter zit op de lens en is schoon','Scherpte met filter opnieuw gecontroleerd']:['Er zit geen filter op de lens']},
 {p:'Belichting',t:'Stel de lens in',
  v:()=>{const c=calc();if(!c)return'';return (c.warn?`<div class="w">${c.warn}</div>`:'')+`<div class="big"><dl><div><dt>Diafragma</dt><dd>${c.f}${c.fx?`<small>en ${c.fx}</small>`:''}</dd></div><div><dt>Sluitertijd</dt><dd>${c.lab}${c.long?'<small>op T of B</small>':''}</dd></div></dl></div>`},
  k:()=>{const c=calc()||{};return[['Sluiter is DICHT','Zet de hendel voor scherpstellen terug'],`Diafragma op ${c.f}${c.fx?', '+c.fx:''}`,c.long?'Sluitertijd op T of B':`Sluitertijd op ${c.lab}`,'Draadontspanner zit vast','Sluiter gespannen en één keer getest',...(c.long?['Sluiter is na de test weer dicht']:['Sluiter opnieuw gespannen'])]},
  after:()=>{const c=calc();return c?`<h2>Zo is het berekend</h2><ul class="sum"><li>Schaduw op zone ${Z[s.zs]}<b>EV ${nl(num(s.sh))}</b></li><li>Balg<b>+${nl(c.bel)} stop</b></li><li>Filter<b>+${s.filt?third(s.filt):0} stop</b></li>${c.tm>1?`<li>Voor filmcorrectie<b>${dur(c.tm)}</b></li><li>Na filmcorrectie<b>${dur(c.tc)}</b></li>`:''}</ul>`:''}},
-{p:'Opname',t:'Plaats de cassette',v:()=>'',
- k:()=>[['Onbelichte kant wijst naar de lens',s.holder?'Cassette '+esc(s.holder):''],'Cassette zit recht en helemaal tegen de aanslag','Camera is niet verschoven','Sluiter is nog steeds DICHT',['Schuif eruit','Alleen de schuif aan de kant van de lens']]},
+{p:'Opname',t:'Plaats de cassette',
+ v:()=>{const b=best();return`<div class="f"><b>Cassette en kant</b><div class="ch" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">${SLOTS.filter(x=>x[1]==='A').concat(SLOTS.filter(x=>x[1]==='B')).map(x=>`<button type="button" id="sl-${x}" data-set="slot" data-v="${x}" aria-pressed="${s.slot===x}" ${at(x)?'disabled style="color:#555;border:3px dashed #555;text-decoration:line-through"':''}>${x}</button>`).join('')}</div></div>`+(b?`<p><b>Voorstel: ${b.slot}.</b> ${b.why}</p>`:'')},
+ o:()=>{const o=s.slot&&at(s.slot[0]+(s.slot[1]==='A'?'B':'A')),c=calc();if(!o||!c)return'';const x=ideal(o),y=baseT()*devF(c.dev||0);return Math.max(x/y,y/x)>1.2?`<div class="w">Op de andere kant zit een foto met ${filmN(o.film)}, ${devL(o.dev)}. Die twee gaan samen in de tank en passen niet goed bij elkaar.</div>`:''},
+ need:()=>s.slot&&!at(s.slot)?'':'Kies cassette en kant',
+ k:()=>[['Onbelichte kant wijst naar de lens',s.slot?'Cassette '+s.slot[0]+', kant '+s.slot[1]:''],'Hierin zit '+esc(filmN(s.film)),'Cassette zit recht en helemaal tegen de aanslag','Camera is niet verschoven','Sluiter is nog steeds DICHT',['Schuif eruit','Alleen de schuif aan de kant van de lens']]},
 {p:'Opname',t:'Laatste blik',v:()=>'',
  k:()=>[['Het licht is niet veranderd','Wel veranderd? Ga terug en meet opnieuw'],'Er valt geen zon op de lens','Geen wind of beweging in beeld','Draadontspanner hangt slap','Balg hangt niet voor de lens']},
 {p:'Opname',t:'Maak de foto',
@@ -154,92 +187,209 @@ const S=[
 {p:'Opname',t:'Sluit de cassette',v:()=>'',
  k:()=>[['Schuif terug met de ZWARTE kant naar buiten','Zwart betekent belicht'],'Schuif zit helemaal dicht en is geborgd','Cassette uit de camera gehaald']},
 {p:'Afronden',t:'Noteer de foto',
- v:()=>{const c=calc();return`<div class="f"><label for="name">Onderwerp</label><input id="name" data-in="name" autocomplete="off" maxlength="80" value="${esc(s.name)}"></div>`+(c?`<div class="big"><dl><div><dt>Ontwikkeling</dt><dd>${devT(c.dev)}</dd></div><div><dt>Cassette</dt><dd>${esc(s.holder||'–')}</dd></div></dl></div>`:'')},
- k:()=>[['Ontwikkeling op de cassette geschreven',devT(calc()?.dev)],'Diafragma weer open voor de volgende foto']}
+ v:()=>{const c=calc();return`<div class="f"><label for="name">Onderwerp (mag leeg blijven)</label><input id="name" data-in="name" autocomplete="off" maxlength="80" value="${esc(s.name)}"></div>`+(c?`<div class="big"><dl><div><dt>Ontwikkelen</dt><dd>${devW(c.dev)}<small>${devT(c.dev)}</small></dd></div><div><dt>Cassette</dt><dd>${s.slot}</dd></div></dl></div>`:'')},
+ k:()=>[['Cassette gemarkeerd als belicht','De app onthoudt de ontwikkeling'],'Diafragma weer open voor de volgende foto']}
 ];
 
-const T=i=>s.ticks[i]||0, full=i=>T(i)>=S[i].k().length&&!(S[i].need&&S[i].need());
-const reach=()=>{let i=0;while(i<S.length-1&&full(i))i++;return i};
-function save(){try{localStorage.setItem(KEY,JSON.stringify({s,log}))}catch(e){}}
-function foot(){
-  const i=s.step,n=S[i].need?S[i].need():'',left=S[i].k().length-T(i);
-  $('next').disabled=!menu&&!!(n||left>0);
-  $('next').textContent=menu?'Verder met de foto':n||(left>0?`Nog ${left} afvinken`:i===S.length-1?'Bewaar en start nieuwe foto':'Volgende');
-  $('back').hidden=menu||i===0;$('next').style.gridColumn=$('back').hidden?'1/-1':'';
+// Beste lege kant: naast een foto met ongeveer dezelfde ontwikkeltijd, anders een lege cassette
+function best(){
+  const c=calc();if(!c)return null;const y=baseT()*devF(c.dev||0);let r=null;
+  for(const x of SLOTS){if(at(x))continue;const o=at(x[0]+(x[1]==='A'?'B':'A'));
+    const cost=!o?.18:Math.abs(Math.log(ideal(o)/y))+(o.film!==s.film?.5:0);
+    if(!r||cost<r.cost)r={slot:x,cost,why:!o?'Deze cassette is nog leeg.':cost<.18?'De andere kant heeft ongeveer dezelfde ontwikkeltijd.':'Er is geen kant vrij die beter past.'}}
+  return r;
 }
-function ticks(){const i=s.step,n=S[i].need&&S[i].need(),d=T(i);
-  $('ks').innerHTML=S[i].k().map((k,j)=>{const[a,b]=Array.isArray(k)?k:[k];const c=j<d?'ok':j===d&&!n?'now':'';return`<button type="button" class="k ${c}" id="k${j}" data-k="${j}" role="checkbox" aria-checked="${j<d}" ${c?'':'disabled'}><u></u><span>${a}${b?`<small>${b}</small>`:''}</span></button>`}).join('')}
+// Tanks: alle verdelingen in paren, kleinste verschil in ontwikkeltijd wint
+const times=p=>p.flatMap(inCas).map(x=>ideal(x,num(d.temp)??20,num(d.adj)||0));
+const spread=p=>{const t=times(p);return t.length?Math.log(Math.max(...t)/Math.min(...t)):0};
+const tankT=p=>{const t=times(p);return t.length?Math.round(Math.sqrt(Math.max(...t)*Math.min(...t))/5)*5:0};
+function plan(){
+  const go=l=>{if(l.length<3)return l.length?[[l]]:[[]];const[a,...r]=l,o=[];
+    for(const b of r)for(const t of go(r.filter(x=>x!==b)))o.push([[a,b],...t]);
+    if(l.length%2)for(const t of go(r))o.push([[a],...t]);return o};
+  return go(CAS.filter(c=>inCas(c).length)).map(t=>[t,t.reduce((n,p)=>n+spread(p)**2,0)]).sort((a,b)=>a[1]-b[1])[0][0];
+}
+const films=()=>[...new Set(d.pair.flatMap(inCas).map(p=>p.film))], miss=()=>films().filter(k=>!DEV[d.dev][3][k]), onlyHp=()=>films().every(k=>k==='hp5');
+const pairN=p=>p.length>1?`Cassette ${p[0]} en ${p[1]}`:`Cassette ${p[0]}`;
+const nNeg=()=>d.pair.flatMap(inCas).length;
+const fits=(p,t)=>{const r=t/ideal(p,num(d.temp)??20,num(d.adj)||0);return r>1.1?'krijgt iets te veel contrast':r<.9?'wordt iets te zacht':'past goed'};
+const casCard=(c,t,del)=>`<div class="cas"><h2>Cassette ${c}</h2>${['A','B'].map(k=>{const p=at(c+k);return`<div><b>Kant ${k}</b>${p?`${p.name?esc(p.name)+'<br>':''}${filmN(p.film)}<br>${devL(p.dev)}<br>${t?`Ideaal ${mmss(ideal(p,num(d.temp)??20,num(d.adj)||0))}: ${fits(p,t)}`:mmss(ideal(p))+' min'}${del?`<br><button type="button" data-rm="${p.slot}">Verwijder</button>`:''}`:'Leeg'}</div>`}).join('')}</div>`;
+const agi=()=>d.agi==='stearman'?'stearman':onlyHp()?'ilford':'foma';
+const bath=(t,name,pour,dur,mode,note)=>({p:'Ontwikkelen',t,bath:name,mode,dur,
+ v:()=>`<p>${typeof pour==='function'?pour():pour}</p><div id="act" class="act"></div><div id="clock" role="timer"></div><div class="f"><button type="button" id="brun" class="main"></button></div>${typeof note==='function'?note():note}`,
+ need(){const i=SD.indexOf(this);return d.done[i]?'':d.t0?'Timer loopt':'Start de timer'},k:()=>[]});
+const SD=[
+{p:'Ontwikkelen',t:'Wat gaat samen?',
+ v:()=>{const pl=plan();return sel('dev','Ontwikkelaar',Object.entries(DEV).map(([k,x])=>[k,x[0]+', '+x[1]]))+sel('fixer','Fixeer',Object.entries(FIX))+miss().map(k=>`<div class="f"><label for="own-${k}">Normale tijd voor ${filmN(k)} (minuten, 20 °C)</label><select id="own-${k}" data-own="${k}"><option value="">Kies</option>${range(3,30,.5).map(v=>`<option value="${v}"${num(d.own[k+d.dev]??'')===v?' selected':''}>${nl(v)}</option>`).join('')}</select><p style="margin-top:6px">Voor deze combinatie vond ik geen tijd van de fabrikant. Kijk op de verpakking of bij de maker.</p></div>`).join('')+`<p><b>Voorstel:</b> ${pl.map(p=>pairN(p).toLowerCase()).join(', daarna ')}.</p><div class="f"><b>Nu in de tank (hooguit twee)</b><div class="ch">${CAS.map(c=>`<button type="button" id="cas-${c}" data-cas="${c}" aria-pressed="${d.pair.includes(c)}" ${inCas(c).length?'':'disabled style="color:#555;border:3px dashed #555"'}>${c}</button>`).join('')}</div></div>`+d.pair.map(c=>casCard(c,tankT(d.pair))).join('')+(spread(d.pair)>.22?'<div class="w">Deze foto’s hebben liever een verschillende tijd. De app kiest een tijd in het midden.</div>':'')},
+ need:()=>!d.pair.length?'Kies een cassette':miss().some(k=>!base(k))?'Kies de normale tijd':'',
+ k:()=>[pairN(d.pair)+(d.pair.length>1?' liggen':' ligt')+' klaar']},
+{p:'Ontwikkelen',t:'Maak alles klaar',
+ v:()=>sel('temp','Temperatuur ontwikkelaar (°C)',range(18,24,.5))+sel('vol','Inhoud tank (Stearman SP-445: 475 ml)',range(200,1500,25)),
+ o:()=>{const v=num(d.vol)||0,t=tankT(d.pair);return`<div class="big"><dl><div><dt>Ontwikkelen</dt><dd>${mmss(t)}</dd></div><div><dt>Fixeren</dt><dd>${mmss((num(d.fix)||0)*60)}</dd></div></dl></div><ul class="sum"><li>${devN()}<b>${DEV[d.dev][2]===1?nl(v,0)+' ml':`${nl(v/DEV[d.dev][2])} ml + ${nl(v-v/DEV[d.dev][2],0)} ml water`}</b></li><li>Stopbad<b>${nl(v,0)} ml water</b></li><li>${FIX[d.fixer]} 1+4<b>${nl(v/5,0)} ml + ${nl(v*.8,0)} ml water</b></li></ul>`},
+ after:()=>`<h2 style="margin-top:20px">Aanpassen</h2>`+sel('fix','Fixeertijd in minuten',range(3,15,1))+sel('adj','Ontwikkeltijd korter of langer',range(-40,40,5),x=>x?(x>0?'+':'−')+Math.abs(x)+'%':'Niet aanpassen')+sel('agi','Kantelen',[['film','Zoals de filmfabrikant zegt'],['stearman','Zoals Stearman zegt: elke 30 seconden']])+`<h2>Waar komen de tijden vandaan?</h2><p><b>Van de fabrikant:</b> de normale tijden bij 20 °C van Foma en Ilford, voor de ISO op de doos. Noemt Foma een bereik, dan neemt de app het midden. De Foma-tijd voor Rodinal geldt voor Fomadon R09 1+50, dat Foma vergelijkbaar noemt.</p><p><b>Kantelen:</b> de tijden horen bij het schema van de filmfabrikant. Stearman noemt vaker kantelen als beginpunt. Dat geeft meer contrast.</p><p><b>Geschat:</b> korter of langer ontwikkelen, een andere temperatuur dan 20 °C en het midden tussen verschillende foto’s. Maak eerst proefnegatieven.</p><p><b>Fixeren:</b> Foma noemt minstens 3 minuten in snelfixeer, Ilford 2 tot 5 minuten. De app kiest 5 minuten. Voor Adofix Plus vond ik wel de verdunning, maar geen tijd van Adox. Controleer die op het etiket.</p>`,
+ need:()=>!(num(d.temp)>=18&&num(d.temp)<=24)?'Temperatuur: 18 tot 24 °C':!(num(d.vol)>=200&&num(d.vol)<=3000)?'Inhoud: 200 tot 3000 ml':!(num(d.fix)>=3&&num(d.fix)<=15)?'Fixeertijd: 3 tot 15 minuten':!(num(d.adj)>=-40&&num(d.adj)<=40)?'Aanpassing: −40 tot 40%':'',
+ k:()=>['Water voor het stopbad staat klaar','Fixeer staat klaar',[DEV[d.dev][0]+(DEV[d.dev][2]===1?' staat klaar':' is vers gemengd'),d.dev==='rodinal'?'Direct voor gebruik mengen':''],'Temperatuur is gemeten',['iPhone blijft aan en geluid staat aan','Instellingen, Scherm en helderheid, Automatisch slot: Nooit']]},
+{p:'Ontwikkelen',t:'Laad de tank',
+ v:()=>'<div class="w">Lees dit eerst. Doe daarna het licht uit en leg je iPhone met het scherm naar beneden, buiten de donkere ruimte of in een dichte la.</div>',
+ k:()=>[['Tank, houders en deksel liggen op volgorde','Zo vind je ze in het donker'],[`In het donker: ${nNeg()===1?'1 negatief':nNeg()+' negatieven'} in de tank`,pairN(d.pair)+(nNeg()<d.pair.length*2?'. Let op: niet elke kant is belicht':'')],['Deksel zit dicht','Nu mag het licht weer aan']]},
+bath('Ontwikkelen','Ontwikkelaar',()=>`Giet de ${DEV[d.dev][0]} erin en tik op Start.`,()=>tankT(d.pair),'foma',()=>`<p>Tik de tank na het vullen kort op tafel tegen luchtbellen.</p><p><b>Kantelen:</b> ${{foma:'de eerste 30 seconden zonder pauze, daarna elke minuut 10 seconden.',ilford:'4 keer in de eerste 10 seconden, daarna elke minuut 4 keer in 10 seconden.',stearman:'elke 30 seconden 4 keer, in 8 seconden.'}[agi()]}</p>`),
+bath('Stopbad','Stopwater','Giet de ontwikkelaar uit en giet het water erin.',()=>60,'on','<p>Houd het deksel dicht.</p>'),
+bath('Fixeren','Fixeer','Giet het water weg en giet de fixeer erin.',()=>(num(d.fix)||5)*60,'foma','<p>Houd het deksel dicht tot het fixeren klaar is.</p>'),
+bath('Spoelen','Spoelwater','Giet de fixeer terug in de fles. Het deksel mag open. Spoel met stromend water.',()=>onlyHp()?600:900,'flow',()=>onlyHp()?'<p>Ilford noemt 5 tot 10 minuten stromend water. De app kiest 10 minuten.</p>':'<p>15 minuten geldt voor water boven 15 °C. Is het water kouder? Spoel dan 30 minuten.</p>'),
+{p:'Ontwikkelen',t:'Drogen',v:()=>'',
+ k:()=>[['Kort in water met een druppel glansmiddel','Of in gedemineraliseerd water'],'Negatieven hangen stofvrij te drogen',['Negatieven gemerkt met cassette en kant','De app maakt deze cassettes daarna weer vrij']]}
+];
+let S=SF;
+const q=()=>S===SD?d:s;
+const T=i=>q().ticks[i]||0, full=i=>T(i)>=S[i].k().length&&!(S[i].need&&S[i].need());
+const reach=()=>{let i=0;while(i<S.length-1&&full(i))i++;return i};
+function save(){try{localStorage.setItem(KEY,JSON.stringify(pack()))}catch(e){}}
+const pack=()=>({s,d,shots,log,dev:S===SD});
+function foot(){
+  const N=$('next'),B=$('back');
+  if(page){
+    B.hidden=true;N.disabled=false;
+    N.textContent=S===SD?'Verder met ontwikkelen':s.step||T(0)?'Verder met de foto':'Nieuwe foto';
+  }else{
+    const i=q().step,x=S[i],n=x.need?x.need():'',left=x.k().length-T(i),nx=S[i+1];
+    N.disabled=!!(n||left>0);
+    N.textContent=n||(left>0?`Nog ${left} afvinken`:!nx?(S===SD?'Klaar: maak cassettes vrij':'Bewaar foto'):x.bath&&nx.bath?nx.bath+(nx.mode==='flow'?' loopt':' zit erin')+': start':'Volgende');
+    B.hidden=i===0&&S===SF||S===SD&&!!d.t0;
+  }
+  N.style.gridColumn=B.hidden?'1/-1':'';
+}
+function ticks(){const i=q().step,n=S[i].need&&S[i].need(),t=T(i);
+  $('ks').innerHTML=S[i].k().map((k,j)=>{const[a,b]=Array.isArray(k)?k:[k];const c=j<t?'ok':j===t&&!n?'now':'';return`<button type="button" class="k ${c}" id="k${j}" data-k="${j}" role="checkbox" aria-checked="${j<t}" ${c?'':'disabled'}><u></u><span>${a}${b?`<small>${b}</small>`:''}</span></button>`}).join('')}
 function draw(topp){
-  if(menu)return drawMenu();
-  const i=s.step,x=S[i];
+  if(page){page==='menu'?drawMenu():drawShots();if(topp)$('main').scrollTop=0;return}
+  const i=q().step,x=S[i];
   $('ph').textContent=`${x.p} · ${i+1} van ${S.length}`;$('ti').textContent=x.t;
   $('bar').innerHTML=S.map((_,j)=>`<i class="${j<i||j===i&&full(i)?'d':''}"></i>`).join('');
   $('menu').textContent='Overzicht';
   $('view').innerHTML=x.v()+`<div id="out">${x.o?x.o():''}</div><div id="ks"></div>`+(x.after?x.after():'');
-  ticks();foot();if(topp)$('main').scrollTop=0;
+  ticks();foot();if(x.bath)showBath();if(topp)$('main').scrollTop=0;
 }
 const line=l=>[l.date,l.name,l.holder&&'cassette '+l.holder,l.lens,l.film+' ISO '+l.iso,l.exp,'schaduw EV '+l.sh,'hoge lichten EV '+l.hi,l.dev].filter(Boolean).join(' · ');
+function head(t){$('ph').textContent='Chamonix-checklist';$('ti').textContent=t;$('bar').innerHTML='';$('menu').textContent='Sluiten'}
 function drawMenu(){
-  const r=reach();
-  $('ph').textContent='Chamonix-checklist';$('ti').textContent='Overzicht';$('bar').innerHTML='';$('menu').textContent='Sluiten';
-  $('view').innerHTML=`<p><b>${offline?'Klaar voor gebruik zonder internet.':'Nog niet offline beschikbaar. Blijf even verbonden en open de app opnieuw.'}</b></p><h2>Stappen</h2>`+S.map((x,i)=>`<button type="button" class="li" data-go="${i}" ${i>r?'disabled':''}>${i+1}. ${x.t}${full(i)&&i<=r?' ✓':''}</button>`).join('')+
-  `<div class="f" style="margin-top:20px"><button type="button" class="li" id="reset" style="border-color:#c00000;color:#c00000">Stop en begin opnieuw</button></div><h2>Logboek</h2>`+
-  (log.length?`<div class="f"><button type="button" class="li" id="copy">Kopieer logboek</button></div>`+log.map((l,i)=>`<div class="log"><p>${esc(line(l))}</p><button type="button" data-del="${i}">Verwijder</button></div>`).join(''):'<p>Nog geen foto’s bewaard.</p>');
-  foot();$('main').scrollTop=0;
+  const r=reach();head('Overzicht');
+  $('view').innerHTML=(offline===null?'':`<p><b>${offline?'Klaar voor gebruik zonder internet.':'Nog niet offline beschikbaar. Blijf even verbonden en open de app opnieuw.'}</b></p>`)+
+  `<button type="button" class="main" id="toShots">Mijn foto’s (${shots.length} van 8)</button>`+(S===SF&&shots.length?'<button type="button" class="main" id="toDev">Ontwikkelen</button>':'')+
+  (S===SD?'<button type="button" class="li" id="quitDev">Stop met ontwikkelen</button>':'')+
+  `<h2 style="margin-top:14px">${S===SD?'Stappen ontwikkelen':'Stappen foto'}</h2>`+S.map((x,i)=>`<button type="button" class="li" data-go="${i}" ${i>r||S===SD&&d.t0&&i!==d.step?'disabled':''}>${i+1}. ${x.t}${full(i)&&i<=r?' ✓':''}</button>`).join('')+
+  (S===SF?'<div class="f" style="margin-top:20px"><button type="button" class="li" id="reset" style="border-color:#c00000;color:#c00000">Begin deze foto opnieuw</button></div>':'')+
+  '<h2 style="margin-top:20px">Wat betekent N?</h2><p>N is de normale ontwikkeltijd. Bij <b>N−1</b> ontwikkel je korter, omdat het contrast te groot is. Bij <b>N+1</b> ontwikkel je langer, omdat het contrast te klein is. Het getal zegt hoeveel zones de lichte delen opschuiven. De app gaat niet verder dan 2.</p><h2>Logboek</h2>'+
+  (log.length?`<div class="f"><button type="button" class="li" id="copy">Kopieer logboek</button></div>`+log.map((l,i)=>`<div class="log"><p>${esc(line(l))}</p><button type="button" data-del="${i}">Verwijder</button></div>`).join(''):'<p>Hier komen je ontwikkelde foto’s.</p>');
+  foot();
+}
+function drawShots(){
+  head(`Mijn foto’s: ${shots.length} van 8`);const busy=S===SD;
+  $('view').innerHTML=(shots.length?(busy?'':`<p><b>Samen ontwikkelen:</b> ${plan().map(p=>pairN(p).toLowerCase()).join(', daarna ')}.</p><button type="button" class="main" id="toDev">Ontwikkelen</button>`):'<p>Nog geen foto’s. Elke foto die je afrondt komt hier in een cassette.</p>')+CAS.map(c=>casCard(c,0,!busy)).join('');
+  foot();
 }
 // Een gewijzigde waarde maakt deze en alle latere vinkjes ongeldig.
-function changed(){for(const k in s.ticks)if(+k>=s.step)delete s.ticks[k];stopT();save()}
+function changed(){const o=q();for(const k in o.ticks)if(+k>=o.step)delete o.ticks[k];if(S===SD)d.done={};stopT();save()}
 function stopT(){clearInterval(tick);tick=0;t0=0}
-function restart(){const k=s;s=fresh();for(const q of['lens','film','iso','p'])s[q]=k[q];menu=false;stopT();save();draw(1)}
-function beep(){try{for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1200;g.gain.value=.5;o.connect(g).connect(ac.destination);o.start(ac.currentTime+i*.3);o.stop(ac.currentTime+i*.3+.18)}}catch(e){}}
+function restart(){const k=s;s=fresh();for(const x of['lens','film','iso','p'])s[x]=k[x];stopT()}
+function startDev(){const o=d;d=freshD();for(const x of['temp','vol','fix','adj','dev','fixer','agi','own'])d[x]=o[x];d.pair=[...(plan()[0]||[])];S=SD;page='';stopT();save();draw(1)}
+function audio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}awake()}
+function awake(){try{navigator.wakeLock?.request('screen').catch(()=>{})}catch(e){}}
+function beep(n=4,f=1200){try{for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.5;o.connect(g).connect(ac.destination);o.start(ac.currentTime+i*.3);o.stop(ac.currentTime+i*.3+.18)}}catch(e){}}
 function runT(){
   if(tick){stopT();draw();return}
-  try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-  try{navigator.wakeLock?.request('screen').catch(()=>{})}catch(e){}
+  audio();
   const sec=calc().sec;t0=Date.now();$('run').textContent='Stop en zet terug';let done=false;
-  const f=()=>{const c=$('clock');if(!c)return stopT();const l=sec-(Date.now()-t0)/1000;if(l>0)c.textContent=l>=60?Math.floor(l/60)+':'+String(Math.floor(l%60)).padStart(2,'0'):nl(Math.ceil(l*10)/10);else{c.className='end';c.textContent='SLUIT NU';if(!done){done=true;beep()}if(l<-20){clearInterval(tick)}}};
+  const f=()=>{const c=$('clock');if(!c)return stopT();const l=sec-(Date.now()-t0)/1000;if(l>0)c.textContent=l>=60?mmss(Math.floor(l)):nl(Math.ceil(l*10)/10);else{c.className='end';c.textContent='SLUIT NU';if(!done){done=true;beep()}if(l<-20){clearInterval(tick)}}};
   tick=setInterval(f,100);f();
 }
+// Baden: de starttijd staat in de opslag, dus de timer klopt ook na herladen
+let btick=0,was='';
+function phase(mode,e,dur){ // kantelen? en seconden tot de volgende wisseling
+  if(mode==='on')return[true,dur-e];if(mode!=='foma')return[false,dur-e];
+  const a=agi();if(a==='stearman'){const m=e%30;return m<8?[true,Math.min(8-m,dur-e)]:[false,Math.min(30-m,dur-e)]}
+  if(a==='ilford'&&e>=10&&e<30)return[false,60-e];if(a==='ilford'&&e<10)return[true,10-e];
+  if(e<30)return[true,Math.min(30,dur)-e];if(e<60)return[false,Math.min(60,dur)-e];
+  const m=e%60;return m<10?[true,Math.min(10-m,dur-e)]:[false,Math.min(60-m,dur-e)];
+}
+function startBath(){audio();d.dur=S[d.step].dur();d.t0=Date.now();delete d.done[d.step];was='';save();draw(1);goBath()}
+function goBath(){clearInterval(btick);btick=setInterval(stepBath,200);stepBath()}
+function stepBath(){
+  if(S!==SD||!d.t0){clearInterval(btick);return}
+  const x=S[d.step],e=(Date.now()-d.t0)/1000;
+  if(e>=d.dur){clearInterval(btick);d.done[d.step]=1;d.t0=0;beep(5,1400);save();if(!page)draw();else foot();return}
+  const[on]=phase(x.mode,e,d.dur),k=on?'on':'off';
+  if(k!==was){if(x.mode==='foma'&&was)on?beep(2,1200):beep(1,600);was=k}
+  showBath();
+}
+function showBath(){
+  const A=$('act'),C=$('clock'),b=$('brun');if(!A||page)return;const x=S[d.step];
+  if(d.done[d.step]){A.className='act end';A.innerHTML=`<strong>${x.mode==='flow'?'KLAAR':'GIET UIT'}</strong>${x.bath} is klaar`;C.textContent='0:00';b.textContent='Opnieuw deze timer';return}
+  if(!d.t0){A.hidden=true;C.textContent=mmss(x.dur());b.textContent='Start';return}
+  const e=(Date.now()-d.t0)/1000,[on,l]=phase(x.mode,e,d.dur),L=Math.ceil(l),last=d.dur-e<=l+.01;
+  A.className='act '+(on?'on':'');
+  A.innerHTML=x.mode==='flow'?'<strong>SPOELEN</strong>Laat het water lopen':on?`<strong>KANTEL</strong>nog ${L} s`:`<strong>STIL</strong>${last?`over ${L} s uitgieten`:`over ${L} s weer kantelen`}`;
+  C.textContent=mmss(Math.ceil(d.dur-e));if(!b.dataset.sure)b.textContent='Stop en zet terug';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&d.t0)awake()});
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
-  if(b.id!=='reset')arm=false;
-  if(b.id==='menu'){menu=!menu;stopT();draw(1)}
-  else if(b.id==='back'){stopT();s.step--;save();draw(1)}
+  const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset;
+  const sure=()=>{if(a.sure)return true;a.sure=1;b.textContent='Zeker weten? Tik nog een keer';return false};
+  if(b.id==='menu'){page=page?'':'menu';stopT();draw(1)}
+  else if(b.id==='toShots'){page='shots';draw(1)}
+  else if(b.id==='toDev')startDev();
+  else if(b.id==='quitDev'){if(sure()){d.t0=0;S=SF;save();draw(1)}}
+  else if(b.id==='back'){stopT();if(S===SD&&!d.step){S=SF;page='shots'}else q().step--;save();draw(1)}
   else if(b.id==='next'){
-    if(menu){menu=false;return draw(1)}
-    stopT();
-    if(s.step<S.length-1){s.step++;save();draw(1);$('ti').focus({preventScroll:true})}
-    else{const c=calc();log.unshift({date:new Date().toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}),name:s.name,holder:s.holder,lens:LENS[s.lens].n,film:FILM[s.film][0],iso:s.iso,exp:c.f+(c.fx?' ('+c.fx+')':'')+' '+c.lab,sh:String(s.sh).replace('.',','),hi:String(s.hi).replace('.',','),dev:devT(c.dev)});restart()}
+    if(page){page='';return draw(1)}
+    stopT();const o=q(),x=S[o.step];
+    if(o.step<S.length-1){o.step++;if(x.bath&&S[o.step].bath)return startBath();save();draw(1);$('ti').focus({preventScroll:true})}
+    else if(S===SF){const c=calc();shots.push({slot:s.slot,film:s.film,dev:c.dev,date:new Date().toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}),name:s.name,lens:LENS[s.lens].n,iso:s.iso,exp:c.f+(c.fx?' ('+c.fx+')':'')+' '+c.lab,sh:String(s.sh).replace('.',','),hi:String(s.hi).replace('.',',')});restart();page='shots';save();draw(1)}
+    else{const t=mmss(tankT(d.pair));for(const p of d.pair.flatMap(inCas))log.unshift({...p,film:filmN(p.film),holder:p.slot,dev:devL(p.dev)+', ontwikkeld '+t+' in '+devN()+', '+nl(num(d.temp))+' °C'});shots=shots.filter(p=>!d.pair.includes(+p.slot[0]));S=SF;page='shots';save();draw(1)}
   }
-  else if(d.k!==undefined){const j=+d.k,o=T(s.step);s.ticks[s.step]=j<o?j:j+1;
-    if(j<o)for(const k in s.ticks)if(+k>s.step)delete s.ticks[k];
-    save();ticks();foot();if(full(s.step))$('bar').children[s.step].className='d';else $('bar').children[s.step].className='';
-    const n=$('k'+T(s.step));(n||$('k'+j)).focus({preventScroll:true});n?.scrollIntoView({block:'nearest'})}
-  else if(d.set){const v=d.set==='lens'?d.v:+d.v;if(s[d.set]!==v){s[d.set]=v;changed()}keep(b.id)}
-  else if(d.inc){const o=num(s[d.inc]),D=+d.d;const v=o===null?+d.s:o+D;s[d.inc]=String(+(v).toFixed(2));changed();const q=`[data-inc="${d.inc}"][data-d="${d.d}"]`;keep();document.querySelector(q)?.focus({preventScroll:true})}
-  else if(d.ft){s.filt=Math.max(0,Math.min(10,Math.round(s.filt*3+ +d.ft)/3));changed();keep(b.id)}
-  else if(d.far!==undefined){s.far=!s.far;changed();keep('far')}
-  else if(d.go){s.step=+d.go;menu=false;save();draw(1)}
+  else if(a.k!==undefined){const j=+a.k,Q=q(),o=T(Q.step);Q.ticks[Q.step]=j<o?j:j+1;
+    if(j<o)for(const k in Q.ticks)if(+k>Q.step)delete Q.ticks[k];
+    save();ticks();foot();$('bar').children[Q.step].className=full(Q.step)?'d':'';
+    const n=$('k'+T(Q.step));(n||$('k'+j)).focus({preventScroll:true});n?.scrollIntoView({block:'nearest'})}
+  else if(a.set){const v=a.set==='lens'||a.set==='slot'?a.v:+a.v;if(s[a.set]!==v){s[a.set]=v;changed()}keep(b.id)}
+  else if(a.cas){const c=+a.cas;d.pair=d.pair.includes(c)?d.pair.filter(x=>x!==c):[...d.pair.slice(-1),c].sort();changed();keep(b.id)}
+  else if(a.far!==undefined){s.far=!s.far;changed();keep('far')}
+  else if(a.go){q().step=+a.go;page='';save();draw(1)}
   else if(b.id==='run')runT();
-  else if(b.id==='reset'){if(arm){arm=false;restart()}else{arm=true;b.textContent='Zeker weten? Tik nog een keer'}}
+  else if(b.id==='brun'){if(!d.t0)startBath();else if(sure()){d.t0=0;save();draw()}}
+  else if(b.id==='reset'){if(sure()){restart();page='';save();draw(1)}}
   else if(b.id==='copy'){navigator.clipboard.writeText(log.map(line).join('\n')).then(()=>b.textContent='Gekopieerd',()=>b.textContent='Kopiëren lukt hier niet')}
-  else if(d.del){if(b.dataset.sure){log.splice(+d.del,1);save();drawMenu()}else{b.dataset.sure=1;b.textContent='Zeker weten?'}}
+  else if(a.del){if(sure()){log.splice(+a.del,1);save();draw()}}
+  else if(a.rm){if(sure()){shots=shots.filter(p=>p.slot!==a.rm);save();draw()}}
 });
 function keep(id){const y=$('main').scrollTop;draw();$('main').scrollTop=y;if(id)$(id)?.focus({preventScroll:true})}
-document.addEventListener('input',e=>{const k=e.target.dataset.in;if(!k)return;
-  s[k]=k==='name'||k==='holder'||k==='film'?e.target.value:e.target.value.trim().replace(',','.');
+document.addEventListener('input',e=>{const D=e.target.dataset,k=D.in;
+  if(D.ev){const w=$(D.ev+'w').value;s[D.ev]=w===''?'':w+'.'+$(D.ev+'t').value;changed();$('out').innerHTML=S[s.step].o();ticks();return foot()}
+  if(D.own){d.own[D.own+d.dev]=e.target.value;changed();return keep(e.target.id)}
+  if(!k)return;
+  if(k==='filt'){s.filt=+e.target.value||0;changed();return keep('filt')}
+  q()[k]=k==='name'||k==='film'?e.target.value:e.target.value.trim().replace(',','.');
   if(k==='film'&&FILM[s.film])s.iso=String(FILM[s.film][1]);
-  if(k==='name'||k==='holder'){save();return}
-  changed();if(k==='film')return keep('film');const o=S[s.step].o;if(o)$('out').innerHTML=o();ticks();foot()});
+  if(k==='name'){save();return}
+  if(k==='dev'){if(!DEV[d.dev])d.dev='rodinal';d.pair=[...(plan()[0]||[])]}if(k==='fixer'&&!FIX[d.fixer])d.fixer='adofix';
+  changed();if(k==='film'||k==='dev'||k==='fixer')return keep(k);const o=S[q().step].o;if(o)$('out').innerHTML=o();ticks();foot()});
 function start(h){
-  let d=h&&h.s?h:null;
-  if(!d)try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  if(d&&d.s){s={...fresh(),...d.s};log=Array.isArray(d.log)?d.log:[];s.step=Math.max(0,Math.min(s.step|0,reach()))}
-  draw(1);
+  let v=h&&h.s?h:null;
+  if(!v)try{v=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(v&&v.s){
+    log=Array.isArray(v.log)?v.log:[];shots=Array.isArray(v.shots)?v.shots:[];
+    if(v.s.v===2)s={...fresh(),...v.s};else s.lens=LENS[v.s.lens]?v.s.lens:''; // versie 1: alleen lens en logboek blijven
+    if(v.d)d={...freshD(),...v.d};if(!FILM[s.film])s.film='';shots=shots.filter(p=>FILM[p.film]);
+    if(v.dev&&d.pair.some(c=>inCas(c).length))S=SD;
+    if(!(S===SD&&d.t0))q().step=Math.max(0,Math.min(q().step|0,reach()));
+  }
+  draw(1);if(S===SD&&d.t0)goBath();
 }
-navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offline=true;if(menu)drawMenu()}).catch(()=>{});
+const had=!!navigator.serviceWorker?.controller;
+navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offline=true;if(page==='menu')draw()}).catch(()=>{});
+// Nieuwe versie geladen: ververs, maar nooit tijdens een lopende timer
+navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(had&&!tick&&!d.t0)location.reload()});
 navigator.storage?.persist?.().catch(()=>{});
-const hot=null;hot?.snapshot?.(()=>({s,log}));
+const hot=null;
 if(hot?.ready)hot.ready(start);else start(hot?.data);
 }
 </script></body></html>
